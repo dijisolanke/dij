@@ -14,9 +14,12 @@ interface Props {
   overHero?: boolean;
   /** Keep this page out of search engines (e.g. order confirmations). */
   noindex?: boolean;
+  /** Full-screen page that never scrolls (e.g. /bts): no site header or
+      footer; the page supplies its own brand mark and legal links. */
+  immersive?: boolean;
 }
 
-const { title, description = '', overHero = false, noindex = false } = Astro.props;
+const { title, description = '', overHero = false, noindex = false, immersive = false } = Astro.props;
 
 let settings = Astro.props.settings;
 if (!settings) {
@@ -32,7 +35,7 @@ const socialLinks = settings?.socialLinks || [];
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" class:list={{ immersive }}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -50,9 +53,9 @@ const socialLinks = settings?.socialLinks || [];
   </head>
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
-    <Header siteName={displayName} socialLinks={socialLinks} overHero={overHero} />
+    {!immersive && <Header siteName={displayName} socialLinks={socialLinks} overHero={overHero} />}
     <slot />
-    <Footer siteName={siteName} />
+    {!immersive && <Footer siteName={siteName} />}
     <MotionBlurCursor />
 
     <script>

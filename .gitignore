@@ -33,3 +33,5 @@ ilekun.md
 .wrangler/
 .dev.vars*
 !.dev.vars.example
+
+studio/ashiri

@@ -45,6 +45,7 @@ The sidebar shown on every page (site name, tagline, nav, social links) also com
 │   └── lib/stripe.ts             # Stripe client
 ├── studio/                       # Sanity Studio (separate app, own package.json)
 │   └── schemaTypes/              # about, siteSettings, gig, project, shopItem, watchEntry
+├── studio-bts/                   # BTS Studio: separate Sanity project for /bts (galleries, Mux video)
 └── docs/future-watch-surprise-feature.md
 ```
 

@@ -1,0 +1,882 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getBtsGalleries, type BtsGallery, type BtsMedia } from '../lib/bts';
+import { getSiteSettings, type SiteSettings } from '../lib/sanity';
+import { COMPANY } from '../lib/company';
+
+let settings: SiteSettings | undefined;
+try {
+  settings = await getSiteSettings();
+} catch {
+  // Sanity unreachable: fall back to defaults.
+}
+const displayName = settings?.displayName || 'Diji';
+
+let galleries: BtsGallery[] = [];
+let loadError = false;
+try {
+  galleries = await getBtsGalleries();
+} catch (err) {
+  console.error('BTS galleries failed to load', err);
+  loadError = true;
+  Astro.response.status = 503;
+}
+const requested = Astro.url.searchParams.get('g');
+// Undefined when there's nothing to show yet, or loading failed.
+const initial: BtsGallery | undefined = galleries.find((g) => g.slug === requested) ?? galleries[0];
+
+// Intro: once per browser session (session cookie set by the intro script),
+// or always with ?intro. Decided here so a returning visitor's page doesn't
+// even contain the intro images, let alone download them.
+const playIntro = !!initial && (Astro.url.searchParams.has('intro') || !Astro.cookies.has('bts_intro'));
+// Data Saver on: title and hero only, no flashes.
+const saveData = Astro.request.headers.get('save-data') === 'on';
+const hero = initial?.items[0];
+const introImages: BtsMedia[] = playIntro && initial && hero ? [...(saveData ? [] : initial.items.slice(1, 6)), hero] : [];
+
+// Real pixel widths of the md (1000px long edge) and lg (2000px) versions, so
+// the browser can pick between them.
+const srcset = (m: BtsMedia) => {
+  const r = m.width / m.height;
+  const w = (long: number) => Math.round(r >= 1 ? long : long * r);
+  return `${m.picture.md} ${w(1000)}w, ${m.picture.lg} ${w(2000)}w`;
+};
+
+// Only the gallery on screen is embedded; the rest load from
+// /bts/<slug>.json when the page is idle. Escape "<" so the JSON can't close
+// the script tag early.
+const data = initial && JSON.stringify({
+  galleries: galleries.map((g) => ({ slug: g.slug, title: g.title })),
+  initial,
+}).replace(/</g, '\\u003c');
+const year = new Date().getFullYear();
+---
+
+<Layout
+  title={`Behind the scenes — ${displayName}`}
+  description={`Live shows, behind the scenes, confessions and archive from ${displayName}.`}
+  settings={settings}
+  immersive
+>
+  <main id="main" class:list={['bts', { 'is-intro': playIntro }]} data-bts={initial ? '' : undefined} data-initial={initial?.slug}>
+    <h1 class="visually-hidden">Behind the scenes</h1>
+
+    <a href="/" class="bts-brand"><span>{displayName}</span></a>
+
+    {initial ? (<>
+    <div
+      class="stage"
+      data-stage
+      tabindex="0"
+      role="region"
+      aria-roledescription="3D gallery"
+      aria-label="Gallery. Drag to spin, pinch or scroll to zoom. With the keyboard: arrows spin, plus and minus zoom, 0 resets."
+    >
+      <noscript>
+        <div class="no-js-grid">
+          {initial.items.map((item) =>
+            item.kind === 'image' ? (
+              <img src={item.picture.sm} alt={item.alt} width={item.width} height={item.height} loading="lazy" />
+            ) : (
+              <video src={item.src} poster={item.picture.sm} controls preload="none" />
+            )
+          )}
+        </div>
+      </noscript>
+    </div>
+
+    <p class="visually-hidden" role="status" data-status></p>
+
+    <nav class="gallery-nav" data-gallery-nav aria-label="Galleries">
+      <ul>
+        {galleries.map((g) => (
+          <li>
+            <button type="button" class="pill" data-gallery={g.slug} aria-pressed={g.slug === initial.slug ? 'true' : 'false'}>
+              {g.title}
+            </button>
+          </li>
+        ))}
+        <li>
+          <button type="button" class="pill pill-info" data-info-open aria-haspopup="dialog">
+            <span aria-hidden="true">i</span>
+            <span class="visually-hidden">About this page</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- Intro: title, flashing images, then the last image lands in the cluster. -->
+    {playIntro && (
+    <div class="intro" data-intro aria-hidden="true">
+      {/* Written into the HTML so they download from the first moment, ahead
+          of the script. sizes is deliberately under-stated: on phones (3x
+          screens) it picks the 1000px file instead of the 2000px one, which
+          is plenty for an image on screen for a fraction of a second.
+          Priorities follow the running order (the hero is last on screen
+          but needed for the landing), so on a slow connection the first
+          flashes arrive first instead of everything arriving late together. */}
+      <div class="intro-frame" hidden style={`background-image: url("${hero!.picture.lqip}")`}>
+        {introImages.map((m, i) => (
+          <img
+            src={m.picture.md}
+            srcset={srcset(m)}
+            sizes="(max-width: 700px) 50vw, 70vw"
+            alt=""
+            decoding="async"
+            fetchpriority={i < 2 || m === hero ? 'high' : i < 4 ? 'auto' : 'low'}
+          />
+        ))}
+      </div>
+      <div class="intro-title">
+        <p class="intro-word">
+          {'BTS'.split('').map((ch, i) => <span style={`--i:${i}`}><span>{ch}</span></span>)}
+        </p>
+        <p class="intro-tag">behind the scenes — {displayName}</p>
+      </div>
+      <p class="intro-skip">tap to skip</p>
+    </div>
+    )}
+
+    <!-- Overlay viewer (all-video galleries). -->
+    <dialog class="viewer" data-viewer aria-label="Video viewer">
+      <div class="viewer-stage">
+        <figure class="viewer-figure">
+          <video controls playsinline preload="auto"></video>
+        </figure>
+      </div>
+      <div class="viewer-bar">
+        <button type="button" class="viewer-btn viewer-prev" aria-label="Previous video">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <p class="viewer-count" aria-live="polite"></p>
+        <button type="button" class="viewer-btn viewer-next" aria-label="Next video">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
+      </div>
+      <button type="button" class="viewer-btn viewer-close" aria-label="Close" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </dialog>
+
+    <!-- Info panel: how to use the page, plus the legal links the footer
+         carries on every other page. -->
+    <dialog class="info" data-info aria-labelledby="info-title">
+      <div class="info-inner">
+        <button type="button" class="viewer-btn info-close" data-info-close aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id="info-title">Behind the scenes</h2>
+        <p>Live shows, studio days, confessions and odds and ends from the archive.</p>
+        <ul class="info-help">
+          <li><strong>Drag</strong> to spin the cluster</li>
+          <li><strong>Pinch or scroll</strong> to zoom</li>
+          <li><strong>Tap a video</strong> to play it</li>
+        </ul>
+        <nav class="info-links" aria-label="Site">
+          <a href="/">Home</a>
+          <a href="/legal/terms">Terms of sale</a>
+          <a href="/legal/privacy">Privacy</a>
+          <a href={`mailto:${COMPANY.email}`}>Contact</a>
+        </nav>
+        <p class="info-company">
+          &copy; {year} {COMPANY.registeredName}. Registered in {COMPANY.registeredIn}, company no. {COMPANY.registeredNumber}.
+          Registered office: {COMPANY.registeredOffice}.
+        </p>
+      </div>
+    </dialog>
+
+    <script type="application/json" id="bts-data" set:html={data!} />
+
+    <!-- Reduced motion: no intro. Runs before first paint. -->
+    <script is:inline>
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.querySelector('[data-intro]')?.remove();
+        document.querySelector('[data-bts]').classList.remove('is-intro');
+      }
+    </script>
+    </>) : (
+    <section class="bts-state" aria-labelledby="bts-state-title">
+      {loadError ? (
+        <>
+          <h2 id="bts-state-title">Couldn’t load the galleries</h2>
+          <p>Something went wrong on our side, or your connection dropped. Give it another go in a moment.</p>
+          <a class="pill bts-state-action" href={Astro.url.pathname + Astro.url.search}>Try again</a>
+        </>
+      ) : (
+        <>
+          <h2 id="bts-state-title">Nothing here yet</h2>
+          <p>Photos and videos from shows and the studio are on their way. Check back soon.</p>
+          <a class="pill bts-state-action" href="/">Back to the home page</a>
+        </>
+      )}
+    </section>
+    )}
+  </main>
+</Layout>
+
+<script>
+  import '../scripts/bts/main';
+</script>
+
+<style>
+  /* ---------- Fixed, non-scrolling page ---------- */
+
+  :global(html.immersive),
+  :global(html.immersive body) {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .bts {
+    position: fixed;
+    inset: 0;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--color-bg);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* ---------- Brand (vertical, top left) ---------- */
+
+  /* ---------- Nothing yet / couldn't load ---------- */
+
+  .bts-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 2rem 1.5rem;
+    text-align: center;
+  }
+  .bts-state h2 {
+    margin: 0;
+    font-size: clamp(1.5rem, 6vw, 2.25rem);
+  }
+  .bts-state p {
+    margin: 0;
+    max-width: 32ch;
+    opacity: 0.75;
+  }
+  .bts-state-action {
+    margin-top: 0.75rem;
+    text-decoration: none;
+  }
+
+  .bts-brand {
+    position: absolute;
+    top: var(--space-2);
+    left: var(--space-1);
+    z-index: 20;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    padding: 0.25rem 0;
+    text-decoration: none;
+    transition: opacity 0.8s var(--ease-out);
+  }
+
+  .bts-brand span {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: clamp(1.8rem, 4vw, 2.6rem);
+    line-height: 1;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+  }
+
+  /* ---------- Stage + cards ---------- */
+
+  .stage {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    touch-action: none;
+    cursor: grab;
+    outline-offset: -6px;
+  }
+
+  .stage:global(.is-dragging) {
+    cursor: grabbing;
+  }
+
+  .stage :global(.tile) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 50% 50%;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+
+  .stage :global(.tile-inner) {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    /* Blurred preview (set inline) until the real image fades in on top. */
+    background-color: var(--color-surface);
+    background-size: cover;
+    background-position: center;
+    transition: transform 0.45s var(--ease-out);
+  }
+
+  .stage :global(.tile img),
+  .stage :global(.tile video) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  .stage :global(.tile img) {
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+
+  .stage :global(.tile img.is-loaded) {
+    opacity: 1;
+  }
+
+  /* Mixed galleries: the card's image is the poster; the video only shows
+     once it's playing (so no second poster download). */
+  .stage :global(.tile video) {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .stage :global(.tile.has-started video) {
+    opacity: 1;
+  }
+
+  /* Hover: the card lifts slightly toward you. */
+  @media (hover: hover) {
+    .stage:not(:global(.is-dragging)) :global(.tile:hover .tile-inner) {
+      transform: scale(1.07);
+    }
+
+    .stage :global(.tile[role='button']) {
+      cursor: pointer;
+    }
+  }
+
+  .stage :global(.tile:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+
+  /* Play icon on video cards. */
+  .stage :global(.tile-icon) {
+    position: absolute;
+    right: 6%;
+    bottom: 6%;
+    display: grid;
+    place-items: center;
+    width: clamp(18px, 22%, 34px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    transition: opacity 0.3s ease;
+  }
+
+  .stage :global(.tile-icon svg) {
+    width: 60%;
+    fill: #fff;
+  }
+
+  .stage :global(.tile.is-playing .tile-icon) {
+    opacity: 0;
+  }
+
+  .stage :global(.tile.is-playing:hover .tile-icon) {
+    opacity: 1;
+  }
+
+  .stage :global(.tile-progress) {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: #fff;
+    transform: scaleX(0);
+    transform-origin: left;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .stage :global(.tile.is-playing .tile-progress) {
+    opacity: 1;
+  }
+
+  .no-js-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: var(--space-1);
+    height: 100%;
+    overflow: auto;
+    padding: var(--space-5) var(--space-2) var(--space-6);
+  }
+
+  /* ---------- Gallery nav (bottom right) ---------- */
+
+  .gallery-nav {
+    position: absolute;
+    right: var(--space-1);
+    bottom: max(var(--space-1), env(safe-area-inset-bottom));
+    left: var(--space-1);
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  .gallery-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .gallery-nav li {
+    pointer-events: auto;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    padding: 0 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(6px);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 0.25s ease,
+      color 0.25s ease,
+      border-color 0.25s ease,
+      opacity 0.6s var(--ease-out),
+      transform 0.6s var(--ease-out);
+  }
+
+  .pill:hover {
+    border-color: var(--color-text);
+  }
+
+  .pill[aria-pressed='true'] {
+    background: var(--color-text);
+    border-color: var(--color-text);
+    color: var(--color-bg);
+  }
+
+  .pill-info {
+    justify-content: center;
+    width: var(--tap);
+    padding: 0;
+    border-radius: 0;
+    font-size: 0.9rem;
+    text-transform: none;
+  }
+
+  @media (min-width: 900px) {
+    .gallery-nav {
+      right: var(--space-3);
+      bottom: var(--space-3);
+    }
+
+    .pill {
+      padding: 0 1.2rem;
+    }
+  }
+
+  /* Brand and nav wait off-stage during the intro, then fade up in turn. */
+  .bts:global(.is-intro) .bts-brand {
+    opacity: 0;
+  }
+
+  .bts:global(.is-intro) .pill {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  .gallery-nav li:nth-child(2) .pill { transition-delay: 0s, 0s, 0s, 0.05s, 0.05s; }
+  .gallery-nav li:nth-child(3) .pill { transition-delay: 0s, 0s, 0s, 0.1s, 0.1s; }
+  .gallery-nav li:nth-child(4) .pill { transition-delay: 0s, 0s, 0s, 0.15s, 0.15s; }
+  .gallery-nav li:nth-child(5) .pill { transition-delay: 0s, 0s, 0s, 0.2s, 0.2s; }
+  .gallery-nav li:nth-child(6) .pill { transition-delay: 0s, 0s, 0s, 0.25s, 0.25s; }
+
+  /* ---------- Intro ---------- */
+
+  .intro {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: var(--color-bg);
+    cursor: pointer;
+  }
+
+  /* Once the hero image starts to land, the black curtain lifts to reveal
+     the cluster behind it. */
+  .intro:global(.is-landing) {
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .intro:global(.is-done) {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .intro-frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    will-change: transform, width, height;
+  }
+
+  .intro-frame {
+    background-size: cover;
+    background-position: center;
+  }
+
+  .intro-frame img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    opacity: 0;
+  }
+
+  .intro-frame img:global(.is-on) {
+    opacity: 1;
+  }
+
+  .intro-title {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    color: #fff;
+    mix-blend-mode: difference;
+    text-align: center;
+    transition: opacity 0.4s ease;
+  }
+
+  .intro:global(.is-landing) .intro-title {
+    opacity: 0;
+  }
+
+  .intro-word {
+    display: flex;
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: clamp(5rem, 26vw, 16rem);
+    line-height: 0.85;
+    letter-spacing: -0.03em;
+  }
+
+  /* Each letter rises from behind a mask. */
+  .intro-word > span {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 0.04em;
+  }
+
+  /* Pure CSS, so the title is up from first paint even if the script is
+     slow to arrive on a weak connection. */
+  .intro-word > span > span {
+    display: block;
+    animation: intro-rise 0.9s var(--ease-out) both;
+    animation-delay: calc(0.25s + var(--i) * 0.09s);
+  }
+
+  @keyframes intro-rise {
+    from {
+      transform: translateY(105%);
+    }
+  }
+
+  .intro-tag {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    animation: intro-fade 0.8s ease 0.7s both;
+  }
+
+  @keyframes intro-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .intro-skip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: var(--space-3);
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    text-align: center;
+    mix-blend-mode: difference;
+  }
+
+  .intro:global(.is-landing) .intro-skip {
+    opacity: 0;
+  }
+
+  /* ---------- Viewer overlay ---------- */
+
+  .viewer {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    overflow: hidden;
+  }
+
+  .viewer::backdrop {
+    background: rgba(0, 0, 0, 0);
+    transition: background-color 0.45s ease;
+  }
+
+  .viewer:global(.is-open)::backdrop {
+    background: rgba(0, 0, 0, 0.92);
+  }
+
+  .viewer-stage {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-bottom: 72px;
+  }
+
+  .viewer-figure {
+    margin: 0;
+    background: #000;
+    transform-origin: 50% 50%;
+  }
+
+  .viewer-figure video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+  }
+
+  .viewer-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: max(var(--space-2), env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  .viewer-count {
+    min-width: 5.5em;
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .viewer-btn {
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.4);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .viewer-btn:hover {
+    border-color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .viewer-btn svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .viewer-close {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+  }
+
+  /* Controls fade in once the player has grown into place. */
+  .viewer-bar,
+  .viewer-close {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .viewer:global(.is-open) .viewer-bar,
+  .viewer:global(.is-open) .viewer-close {
+    opacity: 1;
+    transition-delay: 0.3s;
+  }
+
+  /* Wide screens: arrows sit either side of the player. */
+  @media (min-width: 900px) {
+    .viewer-stage {
+      padding-bottom: 0;
+    }
+
+    .viewer-prev,
+    .viewer-next {
+      position: fixed;
+      top: 50%;
+      width: 56px;
+      height: 56px;
+      transform: translateY(-50%);
+    }
+
+    .viewer-prev {
+      left: var(--space-3);
+    }
+
+    .viewer-next {
+      right: var(--space-3);
+    }
+  }
+
+  /* ---------- Info panel ---------- */
+
+  .info {
+    width: min(100% - 2rem, 30rem);
+    max-height: calc(100dvh - 2rem);
+    padding: 0;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .info::backdrop {
+    background: rgba(0, 0, 0, 0.7);
+  }
+
+  .info-inner {
+    position: relative;
+    padding: var(--space-4) var(--space-3) var(--space-3);
+  }
+
+  .info h2 {
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 1.6rem;
+    text-transform: uppercase;
+  }
+
+  .info-close {
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-1);
+  }
+
+  .info-help {
+    margin: 0 0 var(--space-3);
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-muted);
+  }
+
+  .info-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    margin-bottom: var(--space-1);
+  }
+
+  .info-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+
+  .info-links a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .info-company {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--color-text-muted);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .info[open] {
+      animation: info-in 0.35s var(--ease-out);
+    }
+
+    @keyframes info-in {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+    }
+  }
+</style>
