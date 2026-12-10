@@ -20,7 +20,8 @@ export const GET: APIRoute = async ({ params }) => {
   return new Response(JSON.stringify(gallery), {
     headers: {
       'Content-Type': 'application/json',
-      // Short browser cache; the edge can serve a stale copy while it refreshes.
+      // Browser cache only: Cloudflare doesn't edge-cache Worker responses. The
+      // Sanity data behind this is edge-cached in lib/edge-cache.ts.
       'Cache-Control': 'public, max-age=300, stale-while-revalidate=86400',
     },
   });

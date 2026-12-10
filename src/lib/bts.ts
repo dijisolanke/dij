@@ -10,6 +10,7 @@
 import { createClient } from '@sanity/client';
 import { createImageUrlBuilder } from '@sanity/image-url';
 import { PUBLIC_SANITY_DATASET } from 'astro:env/client';
+import { edgeCached } from './edge-cache';
 
 export * from './bts-model';
 import { MAX_ITEMS, type BtsGallery, type BtsMedia, type Picture } from './bts-model';
@@ -19,9 +20,10 @@ const BTS_PROJECT_ID = 'chvv6oil';
 
 // Same split as the main site: the live site reads the live dataset, every
 // other environment the test one.
+const BTS_DATASET = PUBLIC_SANITY_DATASET === 'production' ? 'production' : 'development';
 const bts = createClient({
   projectId: BTS_PROJECT_ID,
-  dataset: PUBLIC_SANITY_DATASET === 'production' ? 'production' : 'development',
+  dataset: BTS_DATASET,
   apiVersion: '2024-01-01',
   useCdn: true,
 });
@@ -162,9 +164,18 @@ function toMedia(item: RawItem): BtsMedia | null {
 /**
  * Visible galleries, in the order set in the Studio, each with only the items
  * that are ready to show. Galleries left empty after that are dropped.
- * Throws if Sanity can't be reached (the page shows a "couldn't load" state).
+ * Cached at the edge (lib/edge-cache.ts): Sanity is asked at most every few
+ * minutes per data centre, whatever the traffic, and the last good copy is
+ * served for up to a week if Sanity fails or the free quota runs out. Studio
+ * edits show within ~5 minutes.
+ * Throws if Sanity can't be reached and nothing is cached (the page shows a
+ * "couldn't load" state).
  */
-export async function getBtsGalleries(): Promise<BtsGallery[]> {
+export function getBtsGalleries(): Promise<BtsGallery[]> {
+  return edgeCached(`bts-galleries:${BTS_PROJECT_ID}:${BTS_DATASET}`, { freshFor: 300, staleFor: 7 * 86400 }, loadBtsGalleries);
+}
+
+async function loadBtsGalleries(): Promise<BtsGallery[]> {
   const raw = await bts.fetch<RawGallery[]>(QUERY);
   return raw
     .map((g) => ({

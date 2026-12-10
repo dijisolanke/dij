@@ -1,6 +1,7 @@
 import { createClient } from '@sanity/client';
 import { createImageUrlBuilder } from '@sanity/image-url';
 import { PUBLIC_SANITY_PROJECT_ID, PUBLIC_SANITY_DATASET } from 'astro:env/client';
+import { edgeCached } from './edge-cache';
 
 const projectId = PUBLIC_SANITY_PROJECT_ID;
 const dataset = PUBLIC_SANITY_DATASET;
@@ -132,8 +133,13 @@ export async function getAbout(): Promise<About | null> {
   return sanity.fetch(`*[_type == "about"][0]`);
 }
 
+/** Read on every page, so cached at the edge (changes show within ~1 min). */
 export async function getSiteSettings(): Promise<SiteSettings> {
-  const settings = await sanity.fetch<SiteSettings | null>(`*[_type == "siteSettings"][0]`);
+  const settings = await edgeCached(
+    `site-settings:${projectId}:${dataset}`,
+    { freshFor: 60, staleFor: 7 * 86400 },
+    () => sanity.fetch<SiteSettings | null>(`*[_type == "siteSettings"][0]`),
+  );
   return settings ?? { siteName: 'Diji', shopEnabled: false };
 }
 
