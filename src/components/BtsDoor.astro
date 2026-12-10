@@ -1,0 +1,265 @@
+---
+/**
+ * A small secret door on the hero that leads backstage to /bts.
+ *
+ * Closed, only a tiny door knob gives it away: the panel is painted with the
+ * exact patch of hero photo behind it (see paint() below), so it blends into
+ * the page. When it swings open, the page itself seems to open, showing a dark
+ * backstage room with "BTS" glowing mustard inside.
+ *
+ * Desktop: hover (or keyboard focus) opens it; click goes through.
+ * Touch: the first tap opens it, a second tap goes through; tapping elsewhere closes it.
+ *
+ * Place inside the hero section, after the hero image. Nothing is fetched,
+ * so it uses no Sanity quota.
+ */
+---
+
+<a href="/bts" class="door" data-bts-door>
+  <span class="door-room" aria-hidden="true">
+    <span class="door-bts">BTS</span>
+  </span>
+  <span class="door-panel" aria-hidden="true">
+    <span class="door-face" data-door-face><span class="door-knob"></span></span>
+    <span class="door-back"></span>
+  </span>
+  <span class="door-spill" aria-hidden="true"></span>
+  <span class="visually-hidden">Behind the scenes</span>
+</a>
+
+<script>
+  const door = document.querySelector<HTMLAnchorElement>('[data-bts-door]');
+  const face = door?.querySelector<HTMLElement>('[data-door-face]');
+  const hero = door?.parentElement;
+
+  if (door && face && hero) {
+    // ---- Disguise: paint the panel with the photo behind it ----
+    // Mirrors the hero's own layers: the cover-fit photo plus its bottom fade
+    // (.hero::after), lined up so the closed door disappears into the photo.
+    const img = hero.querySelector<HTMLImageElement>('.hero-image');
+    const FADE = 'linear-gradient(to bottom, transparent 45%, rgba(0, 0, 0, 0.35) 70%, #000 100%)';
+
+    const paint = () => {
+      const h = hero.getBoundingClientRect();
+      const d = door.getBoundingClientRect();
+      const x = d.left + door.clientLeft - h.left;
+      const y = d.top + door.clientTop - h.top;
+      const layers = [FADE];
+      const sizes = [`${h.width}px ${h.height}px`];
+      const positions = [`${-x}px ${-y}px`];
+      if (img?.complete && img.naturalWidth) {
+        const scale = Math.max(h.width / img.naturalWidth, h.height / img.naturalHeight);
+        const iw = img.naturalWidth * scale;
+        const ih = img.naturalHeight * scale;
+        layers.push(`url("${img.currentSrc || img.src}")`);
+        sizes.push(`${iw}px ${ih}px`);
+        positions.push(`${(h.width - iw) / 2 - x}px ${(h.height - ih) / 2 - y}px`);
+      }
+      face.style.backgroundImage = layers.join(', ');
+      face.style.backgroundSize = sizes.join(', ');
+      face.style.backgroundPosition = positions.join(', ');
+    };
+
+    let frame = 0;
+    const repaint = () => {
+      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), paint()));
+    };
+    paint();
+    img?.addEventListener('load', repaint); // also fires when srcset swaps sources
+    new ResizeObserver(repaint).observe(hero);
+
+    // ---- Opening ----
+    let closeTimer = 0;
+    const open = () => {
+      clearTimeout(closeTimer);
+      door.classList.add('is-open');
+    };
+    const close = (after = 0) => {
+      clearTimeout(closeTimer);
+      closeTimer = window.setTimeout(() => door.classList.remove('is-open'), after);
+    };
+
+    door.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') open();
+    });
+    door.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') close(300);
+    });
+    // Keyboard only: a tap can focus a link on some phones, and that mustn't count as opening it.
+    door.addEventListener('focus', () => {
+      if (door.matches(':focus-visible')) open();
+    });
+    door.addEventListener('blur', () => close());
+
+    // A closed door has to open first; once open, the click goes through.
+    door.addEventListener('click', (e) => {
+      if (door.classList.contains('is-open')) return;
+      e.preventDefault();
+      open();
+    });
+
+    // Touch: tapping anywhere else shuts it.
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse' && !door.contains(e.target as Node)) close();
+    });
+
+    // Back from /bts via bfcache: arrive with the door shut.
+    addEventListener('pageshow', (e) => {
+      if (e.persisted) close();
+    });
+  }
+</script>
+
+<style>
+  .door {
+    --mustard: #e1ad01;
+    --frame: 0px;
+    position: absolute;
+    z-index: 2;
+    top: 23%;
+    /* Mobile: centred horizontally. */
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    display: block;
+    width: 52px;
+    height: 86px;
+    border: var(--frame) solid #000;
+    perspective: 420px;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (min-width: 800px) {
+    .door {
+      /* Desktop: off to the right. */
+      left: auto;
+      right: clamp(18px, 7vw, 120px);
+      margin-inline: 0;
+      top: 34%;
+      width: 64px;
+      height: 106px;
+    }
+  }
+
+  .door:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 6px;
+  }
+
+  /* ---------- Backstage ---------- */
+
+  .door-room {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(ellipse 80% 45% at 50% 0%, rgba(225, 173, 1, 0.22), transparent 70%),
+      radial-gradient(ellipse 90% 25% at 50% 100%, rgba(225, 173, 1, 0.12), transparent 70%),
+      #000;
+    overflow: hidden;
+  }
+
+  .door-bts {
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 0.95rem;
+    letter-spacing: 0.12em;
+    margin-right: -0.12em; /* letter-spacing trails the last letter */
+    color: var(--mustard);
+    text-shadow:
+      0 0 6px rgba(225, 173, 1, 0.8),
+      0 0 16px rgba(225, 173, 1, 0.45);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  @media (min-width: 800px) {
+    .door-bts {
+      font-size: 1.1rem;
+    }
+  }
+
+  .door.is-open .door-bts {
+    opacity: 1;
+  }
+
+  /* ---------- The door itself ---------- */
+
+  .door-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    transform-origin: left center;
+    transform-style: preserve-3d;
+    transition: transform 0.9s cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  .door.is-open .door-panel {
+    transform: rotateY(-108deg);
+  }
+
+  .door-face,
+  .door-back {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  .door-face {
+    background-color: var(--color-surface); /* until the photo is painted on */
+    background-repeat: no-repeat;
+  }
+
+  .door-knob {
+    position: absolute;
+    top: 52%;
+    right: 6px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #000;
+  }
+
+  /* The inside of the door, seen as it swings toward you. */
+  .door-back {
+    transform: rotateY(180deg);
+    background: linear-gradient(to left, #050505, #1a1a1a);
+    box-shadow: inset 0 0 0 1px #000;
+  }
+
+  /* Warm light falling out of the doorway onto the floor. */
+  .door-spill {
+    position: absolute;
+    top: calc(100% + var(--frame));
+    left: -40%;
+    width: 180%;
+    height: 26px;
+    pointer-events: none;
+    background: radial-gradient(ellipse 50% 100% at 50% 0%, rgba(225, 173, 1, 0.4), transparent 75%);
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+
+  .door.is-open .door-spill {
+    opacity: 1;
+    transition-delay: 0.25s;
+  }
+
+  /* ---------- Reduced motion ---------- */
+
+  @media (prefers-reduced-motion: reduce) {
+    /* The door fades away instead of swinging. */
+    .door-panel {
+      transition: opacity 0.25s ease;
+    }
+
+    .door.is-open .door-panel {
+      transform: none;
+      opacity: 0;
+    }
+  }
+</style>

@@ -9,6 +9,7 @@ import ProjectCarousel from '../components/ProjectCarousel.astro';
 import ImageCarousel from '../components/ImageCarousel.astro';
 import CarouselControls from '../components/CarouselControls.astro';
 import SocialLinks from '../components/SocialLinks.astro';
+import BtsDoor from '../components/BtsDoor.astro';
 import {
   getAbout,
   getProjects,
@@ -112,6 +113,7 @@ const description = about?.bio?.split(/\n\s*\n/)[0] || `${artistName} — music,
           <span class="visually-hidden">Scroll down to music</span>
         </a>
       </div>
+      <BtsDoor />
     </section>
 
     <!-- ================= Music. ================= -->
