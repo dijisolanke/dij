@@ -121,7 +121,8 @@ const { count, label, arrows = true, titles = [], class: className } = Astro.pro
   }
 
   .dot[aria-current='true']::before {
-    background: var(--color-text);
+    border-color: var(--color-accent);
+    background: var(--color-accent);
     transform: scale(1.2);
   }
 
@@ -130,7 +131,7 @@ const { count, label, arrows = true, titles = [], class: className } = Astro.pro
   }
 
   .dot[aria-current='true']:hover::before {
-    background: var(--color-text);
+    background: var(--color-accent);
   }
 
   @media (prefers-reduced-motion: reduce) {

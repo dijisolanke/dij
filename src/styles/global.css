@@ -9,7 +9,11 @@
   --color-text-muted: #a3a3a3;
   --color-border: #2a2a2a;
   --color-border-strong: #ffffff;
-  --color-focus: #ffffff;
+  /* Mustard accent, from the BTS door. Used sparingly, for small marks only
+     (focus, selection, current page, active dots); never large fills.
+     #e1ad01 on #000 is ~10.6:1. */
+  --color-accent: #e1ad01;
+  --color-focus: var(--color-accent);
 
   --font-sans: "Work Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-display: "Work Sans", "Arial Black", Impact, sans-serif;
@@ -45,6 +49,8 @@ html {
 
 body {
   margin: 0;
+  accent-color: var(--color-accent); /* native checkboxes, radios, ranges */
+  caret-color: var(--color-accent);
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
@@ -67,6 +73,11 @@ video {
 
 a {
   color: inherit;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-bg);
 }
 
 :focus-visible {

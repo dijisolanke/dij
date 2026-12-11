@@ -193,7 +193,7 @@ const links = [
     right: 0.6rem;
     bottom: 0.6rem;
     height: 2px;
-    background: currentColor;
+    background: var(--color-accent);
     transform: scaleX(0);
     transition: transform 0.25s var(--ease-out);
   }
@@ -288,6 +288,7 @@ const links = [
 
   .mobile-menu nav a[aria-current='page'] {
     text-decoration: underline;
+    text-decoration-color: var(--color-accent);
     text-decoration-thickness: 3px;
     text-underline-offset: 6px;
   }

@@ -175,7 +175,7 @@ const multiple = projects.length > 1;
     border: 2px solid var(--color-text);
     border-radius: 50%;
     background: transparent;
-    color: var(--color-text);
+    color: var(--color-accent);
     font-size: 1rem;
     cursor: pointer;
     transition:
@@ -225,7 +225,8 @@ const multiple = projects.length > 1;
   }
 
   .dot[aria-current='true']::before {
-    background: var(--color-text);
+    border-color: var(--color-accent);
+    background: var(--color-accent);
     transform: scale(1.2);
   }
 
@@ -234,7 +235,7 @@ const multiple = projects.length > 1;
   }
 
   .dot[aria-current='true']:hover::before {
-    background: var(--color-text);
+    background: var(--color-accent);
   }
 
   @media (prefers-reduced-motion: reduce) {
